@@ -320,8 +320,8 @@ footer a{color:var(--ink-2)}
   <section id="panel-scenarios" hidden>
     <div class="card">
       <h2>The nine scenarios</h2>
-      <p class="sub">The rule that fires most is not the rule that finds most. Two thirds of the month's alerts came from
-        the four weakest scenarios, which between them produced five cases.</p>
+      <p class="sub">The rule that fires most is not the rule that finds most. Nearly half of the month's alerts — 4,540
+        of 9,840 — came from the four weakest scenarios, which between them produced five cases.</p>
       <table id="scenTable"><thead><tr>
         <th>Code</th><th>Scenario</th><th class="n">Alerts</th><th>Volume</th><th class="n">Cases</th><th class="n">Hit rate</th><th class="n">Alerts per case</th>
       </tr></thead><tbody></tbody></table>
@@ -642,7 +642,7 @@ footer a{color:var(--ink-2)}
       fmt(TOTAL - q) + '</b> alerts are never opened.';
     else if (q === CAP) note = 'At capacity. The remaining <b>' + fmt(TOTAL - q) + '</b> alerts are never opened.';
     else if (q < TOTAL) note = 'Above capacity — this needs <b>' + fmt((q - CAP) * M.hoursPerAlert) +
-      '</b> hours beyond the team\'s month, about <b>' + (((q - CAP) / (CAP / M.analysts)).toFixed(1)) + '</b> more analysts.';
+      '</b> hours beyond the team\'s month, about <b>' + Math.round((q - CAP) / (CAP / M.analysts)) + '</b> more analysts.';
     else note = 'Every alert reviewed. That is <b>' + fmt(TOTAL * M.hoursPerAlert) + '</b> hours, or <b>' +
       Math.round(TOTAL / (CAP / M.analysts)) + '</b> analysts instead of nine.';
     $('#capnote').innerHTML = note;
