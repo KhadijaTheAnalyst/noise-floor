@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Noise Floor</title>
+<meta name="description" content="A month of AML transaction monitoring: 9,840 alerts, 31 real cases, and a team that can only look at 2,700 of them.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root{color-scheme:light; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px)}
+  body{margin:0; font:14px system-ui,-apple-system,"Segoe UI",sans-serif}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<style>
+/* Noise Floor — one centred column: headline, a live hero, one scrubber,
+   two charts that share a story, then the tables that back them up. */
+:root{
+  --bg:#EBECEF; --surface:#FFFFFF; --surface-2:#F5F6F8; --surface-sunk:#E4E6EA;
+  --panel:#1A1E24; --panel-2:#252A31; --panel-ink:#EFF1F4; --panel-ink-2:#99A2AD;
+  --ink:#14171B; --ink-2:#555D68; --ink-3:#878F9A;
+  --line:#DCDFE4; --line-2:#C8CCD3;
+  /* the two series, validated for colour-vision deficiency against both surfaces */
+  --gold:#B08A22; --gold-soft:#F0E6CC;
+  --blue:#2F6DA8; --blue-soft:#DCE7F2;
+  --crit:#9E3A35; --good:#3C7A54; --good-bg:#E3EFE7;
+  --bar:#5B646F; --bar-2:#CDD2D8;
+  --ff-display:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  --ff-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ff-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+  --r:12px; --shadow:0 1px 2px rgba(18,22,28,.05),0 8px 24px -12px rgba(18,22,28,.18);
+}
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
+  --bg:#0E1013; --surface:#171A1E; --surface-2:#1E2227; --surface-sunk:#121417;
+  --panel:#1E2328; --panel-2:#272D34; --panel-ink:#F0F2F5; --panel-ink-2:#99A2AD;
+  --ink:#EDEFF2; --ink-2:#A2AAB4; --ink-3:#737B85;
+  --line:#2A2F36; --line-2:#3A414A;
+  --gold:#BE9640; --gold-soft:#3E3324;
+  --blue:#5B97CF; --blue-soft:#24354A;
+  --crit:#D0645C; --good:#64AC80; --good-bg:#1D2E24;
+  --bar:#B6BFCA; --bar-2:#333A43;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.7);
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E1013; --surface:#171A1E; --surface-2:#1E2227; --surface-sunk:#121417;
+  --panel:#1E2328; --panel-2:#272D34; --panel-ink:#F0F2F5; --panel-ink-2:#99A2AD;
+  --ink:#EDEFF2; --ink-2:#A2AAB4; --ink-3:#737B85;
+  --line:#2A2F36; --line-2:#3A414A;
+  --gold:#BE9640; --gold-soft:#3E3324;
+  --blue:#5B97CF; --blue-soft:#24354A;
+  --crit:#D0645C; --good:#64AC80; --good-bg:#1D2E24;
+  --bar:#B6BFCA; --bar-2:#333A43;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+body{background:var(--bg); color:var(--ink); font-family:var(--ff-sans); font-size:15px; line-height:1.45; -webkit-font-smoothing:antialiased}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:14px 26px; max-width:1080px; margin:0 auto}
+h1,h2,h3{margin:0; text-wrap:balance}
+button{font:inherit; color:inherit; background:none; border:none; cursor:pointer}
+:focus-visible{outline:2px solid var(--gold); outline-offset:2px; border-radius:4px}
+.num{font-variant-numeric:tabular-nums}
+svg{display:block; width:100%; height:auto; overflow:visible}
+
+/* --- strip header --- */
+.top{display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:12px}
+.brand{display:flex; align-items:center; gap:9px; min-width:0}
+.crest{width:30px; height:30px; border-radius:7px; flex:none; background:linear-gradient(160deg,var(--panel),var(--panel-2));
+  display:grid; place-items:center; color:var(--gold); font-family:var(--ff-display); font-size:12px; font-weight:600}
+.brand b{display:block; font-family:var(--ff-display); font-size:13.5px; font-weight:600; letter-spacing:.02em; line-height:1.2}
+.brand span{display:block; font-size:10px; color:var(--ink-3); letter-spacing:.07em; text-transform:uppercase}
+.tabs{display:flex; gap:3px; background:var(--surface-sunk); padding:3px; border-radius:9px}
+.tab{padding:5px 12px; border-radius:7px; font-size:12.5px; font-weight:500; color:var(--ink-2); white-space:nowrap}
+.tab[aria-selected="true"]{background:var(--surface); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.12); font-weight:600}
+.top-right{margin-left:auto; display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.themeBtn{border:1px solid var(--line); border-radius:8px; padding:5px 10px; font-size:12px; color:var(--ink-2); background:var(--surface-2)}
+.pchip{font-family:var(--ff-mono); font-size:9.5px; font-weight:600; letter-spacing:.04em; padding:1px 5px; border-radius:4px; text-transform:uppercase}
+.pchip.mod{background:var(--surface-sunk); color:var(--ink-3)}
+
+/* --- headline --- */
+.head{margin-bottom:12px}
+.eyebrow{font-size:11.5px; color:var(--ink-3); letter-spacing:.05em}
+.dot{width:5px; height:5px; border-radius:50%; background:var(--gold); display:inline-block; vertical-align:middle; margin-right:7px}
+.head h1{font-family:var(--ff-display); font-size:clamp(38px,6.2vw,60px); font-weight:600; line-height:1; margin:5px 0 7px; letter-spacing:-.015em}
+.head .lede{margin:0; color:var(--ink-2); font-size:14.5px; max-width:66ch}
+.head .lede b{color:var(--ink); font-weight:600}
+
+/* --- the hero: two numbers and the gap between them --- */
+.hero{background:var(--panel); color:var(--panel-ink); border-radius:var(--r); padding:16px 18px 18px; margin-top:12px}
+.hero-top{display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap}
+.qpill{display:inline-flex; align-items:center; gap:9px; background:rgba(255,255,255,.08); border-radius:999px; padding:5px 13px; font-size:12.5px}
+.qpill .q{font-family:var(--ff-mono); font-weight:600; color:var(--gold)}
+.hero-top .act{margin-left:auto; font-family:var(--ff-mono); font-size:10.5px; color:var(--panel-ink-2);
+  border:1px solid rgba(255,255,255,.2); border-radius:999px; padding:3px 10px; white-space:nowrap}
+.nums{display:flex; gap:clamp(18px,5vw,54px); align-items:flex-end; flex-wrap:wrap}
+.nm .k{font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--panel-ink-2); display:flex; align-items:center; gap:6px}
+.nm .k s{text-decoration:none; width:9px; height:9px; border-radius:2px; flex:none}
+.nm .n{font-size:clamp(44px,7.6vw,72px); font-weight:600; letter-spacing:-.035em; line-height:.98; margin-top:2px}
+.nm .n small{font-size:.34em; color:var(--panel-ink-2); font-weight:500; letter-spacing:0}
+.nm .sub{font-size:11.5px; color:var(--panel-ink-2); margin-top:3px}
+
+/* the same 31 cases on both rows, so the two bars can be compared directly */
+.gapbar{margin-top:18px}
+.gapbar .row{display:flex; align-items:center; gap:11px; margin-top:7px}
+.gapbar .rk{width:116px; flex:none; text-align:right; font-size:11.5px; color:var(--panel-ink-2)}
+.gapbar .track{flex:1; min-width:0; height:22px; border-radius:6px; background:rgba(255,255,255,.09); overflow:hidden}
+.gapbar .track i{display:block; height:100%; border-radius:6px; transition:width .38s cubic-bezier(.4,0,.2,1)}
+.gapbar .track i.found{background:var(--gold)}
+.gapbar .track i.fifo{background:repeating-linear-gradient(45deg,var(--blue),var(--blue) 3px,transparent 3px,transparent 6.5px),rgba(91,151,207,.3)}
+.gapbar .row b{width:30px; flex:none; text-align:right; font-family:var(--ff-mono); font-weight:600; color:var(--panel-ink); font-size:14px}
+.gapbar .foot{margin-top:9px; font-size:11.5px; color:var(--panel-ink-2); padding-left:127px}
+.gapbar .foot b{color:var(--panel-ink); font-family:var(--ff-mono); font-weight:600}
+@media (max-width:560px){ .gapbar .rk{width:84px} .gapbar .foot{padding-left:0} }
+
+/* --- the scrubber --- */
+.scrub{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:13px 16px 15px; margin-top:12px; box-shadow:var(--shadow)}
+.scrub-head{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:9px}
+.scrub-head .lbl{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-3)}
+.scrub-head .val{font-family:var(--ff-mono); font-size:15px; font-weight:600}
+.scrub-head .runBtn{margin-left:auto; border:1px solid var(--line-2); background:var(--surface-2); border-radius:8px;
+  padding:6px 13px; font-size:12.5px; font-weight:600; display:inline-flex; align-items:center; gap:7px}
+.scrub-head .runBtn:hover{border-color:var(--gold); color:var(--gold)}
+input[type=range]{width:100%; margin:0; accent-color:var(--gold); height:26px}
+.ticks{display:flex; justify-content:space-between; font-family:var(--ff-mono); font-size:10.5px; color:var(--ink-3); margin-top:2px}
+.capnote{font-size:12px; color:var(--ink-2); margin-top:8px}
+.capnote b{color:var(--ink); font-weight:600}
+
+/* --- cards --- */
+.card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:15px 16px 16px; margin-top:12px; box-shadow:var(--shadow)}
+.card > h2{font-size:14.5px; font-weight:600; letter-spacing:-.005em}
+.card > .sub{font-size:12.5px; color:var(--ink-2); margin:3px 0 12px; max-width:78ch}
+.plot{margin:0 -2px}
+@media (max-width:760px){ .plot{overflow-x:auto; -webkit-overflow-scrolling:touch} .plot svg{min-width:680px} }
+.legend{display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--ink-2); margin-top:10px}
+.legend i{display:inline-flex; align-items:center; gap:6px; font-style:normal}
+.legend s{text-decoration:none; width:11px; height:11px; border-radius:3px; flex:none}
+.legend s.ring{border-radius:50%; background:none; border:2px solid var(--crit)}
+.legend s.dotg{border-radius:50%; background:var(--gold)}
+.legend s.ln{height:3px; width:16px; border-radius:2px}
+
+/* --- tables --- */
+table{width:100%; border-collapse:collapse; font-size:13px}
+th,td{text-align:left; padding:7px 9px; border-bottom:1px solid var(--line)}
+th{font-size:10.5px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-3); font-weight:600; white-space:nowrap}
+td.n,th.n{text-align:right; font-family:var(--ff-mono); font-variant-numeric:tabular-nums; white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tr.tot td{font-weight:600; border-top:2px solid var(--line-2); border-bottom:none}
+.code{font-family:var(--ff-mono); font-size:11.5px; color:var(--ink-2)}
+.mini{height:7px; border-radius:3px; background:var(--bar-2); position:relative; min-width:48px}
+.mini i{position:absolute; inset:0 auto 0 0; border-radius:3px; background:var(--bar)}
+.mini.g i{background:var(--gold)}
+.rate{display:inline-block; min-width:52px}
+.desc{font-size:12px; color:var(--ink-2); max-width:52ch}
+
+details{margin-top:12px; border-top:1px solid var(--line); padding-top:10px}
+summary{font-size:12.5px; color:var(--ink-2); cursor:pointer; font-weight:500}
+summary::marker{color:var(--ink-3)}
+
+.prose{font-size:14px; color:var(--ink-2); max-width:72ch}
+.prose p{margin:0 0 11px}
+.prose b{color:var(--ink); font-weight:600}
+.pull{font-family:var(--ff-display); font-size:clamp(17px,2.4vw,22px); line-height:1.3; color:var(--ink); margin:0 0 14px; max-width:40ch}
+
+foot,footer{display:block; margin-top:18px; font-size:11.5px; color:var(--ink-3); line-height:1.5}
+footer a{color:var(--ink-2)}
+
+.tip{position:fixed; z-index:40; pointer-events:none; background:var(--panel); color:var(--panel-ink);
+  border-radius:8px; padding:8px 11px; font-size:12px; line-height:1.45; box-shadow:0 8px 28px -8px rgba(0,0,0,.5); max-width:250px}
+.tip b{font-family:var(--ff-mono); font-weight:600}
+.tip .r{color:var(--panel-ink-2)}
+
+@media (max-width:640px){
+  .nums{gap:16px}
+  .nm .n{font-size:clamp(38px,13vw,56px)}
+  .desc{display:none}
+}
+</style>
+
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand">
+      <div class="crest">NF</div>
+      <div>
+        <b>Noise Floor</b>
+        <span>AML alert triage</span>
+      </div>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Views">
+      <button class="tab" role="tab" aria-selected="true" data-panel="queue">The queue</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="scenarios">The scenarios</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="model">The model</button>
+    </div>
+    <div class="top-right">
+      <span class="pchip mod">Illustrative data</span>
+      <button class="themeBtn" id="themeBtn">Dark</button>
+    </div>
+  </div>
+
+  <div class="head">
+    <div class="eyebrow"><span class="dot"></span>Transaction monitoring · November 2026 · a Luxembourg fund administrator</div>
+    <h1>Noise Floor</h1>
+    <p class="lede">A rules engine screened <b>412,000 payments</b> and raised <b>9,840 alerts</b>. Thirty-one of them were
+      real. Nine analysts can clear <b>2,700</b> in a month. The question is not how many alerts the system raised —
+      it is which 2,700 the team spends the month on.</p>
+  </div>
+
+  <!-- the hero -->
+  <div class="hero">
+    <div class="hero-top">
+      <span class="qpill">Reviewing <span class="q num" id="qAlerts">2,700</span> of 9,840 alerts</span>
+      <span class="qpill"><span class="q num" id="qHours">990</span> analyst hours</span>
+      <span class="act" id="qCut">cut-off score 45</span>
+    </div>
+    <div class="nums">
+      <div class="nm">
+        <div class="k"><s style="background:var(--gold)"></s>Cases found · risk-scored</div>
+        <div class="n num" id="nScored">28<small>/31</small></div>
+        <div class="sub">worked in order of risk score</div>
+      </div>
+      <div class="nm">
+        <div class="k"><s style="background:var(--blue)"></s>Cases found · first in, first out</div>
+        <div class="n num" id="nFifo">8<small>/31</small></div>
+        <div class="sub">worked in the order they arrived</div>
+      </div>
+      <div class="nm">
+        <div class="k">The gap</div>
+        <div class="n num" id="nGap">+20</div>
+        <div class="sub" id="gapSub">cases, same team, same month</div>
+      </div>
+    </div>
+    <div class="gapbar" role="img" aria-label="Cases reached out of 31, risk-scored order against arrival order">
+      <div class="row">
+        <span class="rk">Risk-scored</span>
+        <div class="track"><i class="found" id="segScored" style="width:90%"></i></div>
+        <b id="labScored">28</b>
+      </div>
+      <div class="row">
+        <span class="rk">Arrival order</span>
+        <div class="track"><i class="fifo" id="segFifo" style="width:26%"></i></div>
+        <b id="labFifo">8</b>
+      </div>
+      <div class="foot">Both bars run to <b>31</b> — every genuine case the month contained.</div>
+    </div>
+  </div>
+
+  <!-- the one control -->
+  <div class="scrub">
+    <div class="scrub-head">
+      <span class="lbl">Alerts the team reviews this month</span>
+      <span class="val num" id="scrubVal">2,700</span>
+      <button class="runBtn" id="runBtn">▶ Run the full take</button>
+    </div>
+    <input type="range" id="scrub" min="0" max="9840" step="20" value="2700"
+           aria-label="Alerts the team reviews this month, out of 9,840">
+    <div class="ticks"><span>0</span><span>2,700 — capacity</span><span>9,840 — every alert</span></div>
+    <p class="capnote" id="capnote">At capacity. The remaining <b>7,140</b> alerts are never opened.</p>
+  </div>
+
+  <!-- ===================== PANEL: the queue ===================== -->
+  <section id="panel-queue">
+
+    <div class="card">
+      <h2>Where the real cases sit</h2>
+      <p class="sub">Every alert of the month placed on its risk score. The grey mass is the noise; the dots below are the
+        thirty-one genuine cases. Drag the cut-off, or the scrubber above, to move the line the team can reach.</p>
+      <div class="plot"><svg id="chartQueue" viewBox="0 0 1000 300" role="img"
+           aria-label="Distribution of 9,840 alerts by risk score, with the 31 genuine cases shown separately below"></svg></div>
+      <div class="legend">
+        <i><s style="background:var(--bar)"></s>Alerts reviewed</i>
+        <i><s style="background:var(--bar-2)"></s>Alerts never opened</i>
+        <i><s class="dotg"></s>Genuine case, reached</i>
+        <i><s class="ring"></s>Genuine case, missed</i>
+      </div>
+      <details>
+        <summary>The same distribution as a table</summary>
+        <table id="binTable"><thead><tr>
+          <th>Score band</th><th class="n">Alerts</th><th class="n">Share</th><th class="n">Genuine cases</th><th class="n">Hit rate</th>
+        </tr></thead><tbody></tbody></table>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>What the month buys you</h2>
+      <p class="sub">Cases found against alerts reviewed. The distance between the two lines is what ordering the queue
+        is worth — no extra analysts, no extra hours, no change to the rules.</p>
+      <div class="plot"><svg id="chartGain" viewBox="0 0 1000 320" role="img"
+           aria-label="Cases found against alerts reviewed, for a risk-scored queue and a first-in-first-out queue"></svg></div>
+      <div class="legend">
+        <i><s class="ln" style="background:var(--gold)"></s>Risk-scored order</i>
+        <i><s class="ln" style="background:var(--blue)"></s>First in, first out</i>
+      </div>
+      <details>
+        <summary>The same curves as a table</summary>
+        <table id="gainTable"><thead><tr>
+          <th>Alerts reviewed</th><th class="n">Share of the queue</th><th class="n">Scored</th><th class="n">Arrival order</th><th class="n">Gap</th>
+        </tr></thead><tbody></tbody></table>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>What the score still misses</h2>
+      <p class="sub">Three genuine cases fall below the cut-off at capacity. One of them is the largest case of the month.</p>
+      <table id="missTable"><thead><tr>
+        <th>Alert</th><th>Scenario</th><th class="n">Score</th><th class="n">Rank</th><th class="n">Value</th><th class="n">Status at capacity</th>
+      </tr></thead><tbody></tbody></table>
+      <p class="capnote" style="margin-top:11px">A ranked queue is a way of spending a fixed month well. It is not a way of
+        being sure, and nothing here removes the obligation to look.</p>
+    </div>
+
+  </section>
+
+  <!-- ===================== PANEL: scenarios ===================== -->
+  <section id="panel-scenarios" hidden>
+    <div class="card">
+      <h2>The nine scenarios</h2>
+      <p class="sub">The rule that fires most is not the rule that finds most. Two thirds of the month's alerts came from
+        the four weakest scenarios, which between them produced five cases.</p>
+      <table id="scenTable"><thead><tr>
+        <th>Code</th><th>Scenario</th><th class="n">Alerts</th><th>Volume</th><th class="n">Cases</th><th class="n">Hit rate</th><th class="n">Alerts per case</th>
+      </tr></thead><tbody></tbody></table>
+      <details open>
+        <summary>What each scenario looks for</summary>
+        <table id="scenDesc"><tbody></tbody></table>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Reading it</h2>
+      <div class="prose">
+        <p class="pull">A scenario that fires on every payment is not monitoring. It is a way of being able to say that
+          monitoring happened.</p>
+        <p><b>TM-07, PEP exposure</b>, screened every movement on every politically exposed relationship and raised 1,320
+          alerts to find one case. <b>TM-09</b> raised 330 and found none. Neither is evidence that the scenario is
+          wrong — a control can be worth keeping precisely because it rarely fires on something real — but both are
+          evidence that the <em>threshold</em> is doing no work.</p>
+        <p><b>TM-03, rapid in-and-out</b>, is the opposite: the smallest scenario by volume after TM-09 and TM-08, and the
+          source of nine of the thirty-one cases. One alert in ninety-six was genuine. That is thirteen times the rate of
+          the scenario that generated the most work.</p>
+        <p>None of this argues for switching rules off. It argues for letting the rules compete for a fixed number of
+          analyst hours, instead of letting whichever one fires first take them.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== PANEL: the model ===================== -->
+  <section id="panel-model" hidden>
+    <div class="card">
+      <h2>What the risk score is made of</h2>
+      <p class="sub">Seven features, fixed weights, summing to one. The weights are stated rather than learned, so that
+        every score on this page can be taken apart and argued with — which is what a compliance function has to be able
+        to do in front of a regulator.</p>
+      <table id="featTable"><thead><tr>
+        <th>Feature</th><th class="n">Weight</th><th>Share</th><th>What it reads</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>The assumptions</h2>
+      <table>
+        <tbody>
+          <tr><td>Payments screened</td><td class="n">412,000</td><td class="desc">One month at a mid-sized fund administrator.</td></tr>
+          <tr><td>Alerts raised</td><td class="n">9,840</td><td class="desc">Across nine monitoring scenarios.</td></tr>
+          <tr><td>Genuine cases</td><td class="n">31</td><td class="desc">Alerts that end in a report to the FIU. One in 317.</td></tr>
+          <tr><td>Analysts</td><td class="n">9</td><td class="desc">First-line alert review only.</td></tr>
+          <tr><td>Working days</td><td class="n">20</td><td class="desc">One month.</td></tr>
+          <tr><td>Minutes per alert</td><td class="n">22</td><td class="desc">Average across scenarios, including the ones closed in four.</td></tr>
+          <tr><td>Alerts per analyst per day</td><td class="n">15</td><td class="desc">5.5 productive hours on the queue.</td></tr>
+          <tr class="tot"><td>Monthly capacity</td><td class="n">2,700</td><td class="desc">27% of the alerts raised.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>How the month was generated</h2>
+      <div class="prose">
+        <p>The shape — payments, alerts, cases, capacity — is set by hand, because that is the part worth arguing about.
+          Everything underneath it is drawn from a seeded generator in <span class="code">alerts.js</span>, so the page
+          shows the same month on every machine, every time it loads.</p>
+        <p>Each alert carries seven feature values. Genuine cases are drawn from a distribution shifted toward one, noise
+          from one shifted toward zero, and <b>the two overlap heavily on purpose</b>. Every alert also carries an elevated
+          value on the feature its own rule fired on — the rule did fire, after all — which is why no single feature
+          separates the real cases from the rest.</p>
+        <p>The result is a model that finds 28 of 31 cases inside the month's capacity and misses three, including the
+          largest. A generator tuned to find all 31 would have made a nicer chart and a dishonest one.</p>
+        <p><b>No real client, transaction, institution or case data is used anywhere in this project.</b> The regulatory
+          references are context, not advice: in Luxembourg, suspicious transaction reports go to the Cellule de
+          Renseignement Financier, and the financial sector's AML supervisor is the CSSF.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <b>Noise Floor</b> — concept dashboard, illustrative data. Built with HTML, CSS and vanilla JavaScript; no
+    dependencies, no build step, no tracking. The underlying model is in <span class="code">alerts.js</span> and runs
+    under node as well as in the page.
+  </footer>
+</div>
+
+<script src="alerts.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var D = Alerts.build();
+  var M = D.month;
+  var TOTAL = D.total, CASES = D.totalCases, CAP = M.capacity;
+
+  var fmt = function (n) { return Math.round(n).toLocaleString('en-GB'); };
+  var eur = function (n) { return '€' + fmt(n); };
+  var $ = function (s) { return document.querySelector(s); };
+
+  /* ---------- theme ---------------------------------------------- */
+  var themeBtn = $('#themeBtn');
+  function applyTheme(t) {
+    if (t) document.documentElement.setAttribute('data-theme', t);
+    else document.documentElement.removeAttribute('data-theme');
+    var dark = t === 'dark' || (!t && matchMedia('(prefers-color-scheme:dark)').matches);
+    themeBtn.textContent = dark ? 'Light' : 'Dark';
+    requestAnimationFrame(draw);
+  }
+  themeBtn.addEventListener('click', function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
+      (!document.documentElement.hasAttribute('data-theme') && matchMedia('(prefers-color-scheme:dark)').matches);
+    applyTheme(dark ? 'light' : 'dark');
+  });
+  applyTheme(null);
+
+  /* ---------- tabs ------------------------------------------------ */
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
+    t.addEventListener('click', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (o) {
+        o.setAttribute('aria-selected', String(o === t));
+      });
+      ['queue', 'scenarios', 'model'].forEach(function (p) {
+        $('#panel-' + p).hidden = (p !== t.dataset.panel);
+      });
+      if (t.dataset.panel === 'queue') requestAnimationFrame(draw);
+    });
+  });
+
+  /* ---------- histogram bins (fixed) ------------------------------ */
+  var BINS = 50, BW = 100 / BINS;
+  var bins = [];
+  for (var b = 0; b < BINS; b++) bins.push({ lo: b * BW, hi: (b + 1) * BW, total: 0, cases: 0, ranks: [] });
+  D.alerts.forEach(function (a) {
+    var i = Math.min(BINS - 1, Math.floor(a.score / BW));
+    bins[i].total++;
+    if (a.isCase) bins[i].cases++;
+    bins[i].ranks.push(a.rank);
+  });
+  bins.forEach(function (bn) { bn.ranks.sort(function (x, y) { return x - y; }); });
+  var binMax = bins.reduce(function (m, bn) { return Math.max(m, bn.total); }, 0);
+
+  function reviewedInBin(bn, q) {           // binary search: how many ranks <= q
+    var lo = 0, hi = bn.ranks.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (bn.ranks[mid] <= q) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+
+  /* ---------- precomputed gain paths ------------------------------ */
+  var GX0 = 64, GX1 = 962, GY0 = 40, GY1 = 268;
+  var gx = function (n) { return GX0 + (n / TOTAL) * (GX1 - GX0); };
+  var gy = function (c) { return GY1 - (c / CASES) * (GY1 - GY0); };
+
+  function pathFor(arr) {
+    var d = '', step = 20;
+    for (var n = 0; n <= TOTAL; n += step) d += (n === 0 ? 'M' : 'L') + gx(n).toFixed(1) + ' ' + gy(arr[n]).toFixed(1);
+    d += 'L' + gx(TOTAL).toFixed(1) + ' ' + gy(arr[TOTAL]).toFixed(1);
+    return d;
+  }
+  var pScored = pathFor(D.gainScored), pFifo = pathFor(D.gainFifo);
+  var areaBetween = (function () {
+    var up = '', down = '', step = 20;
+    for (var n = 0; n <= TOTAL; n += step) up += (n === 0 ? 'M' : 'L') + gx(n).toFixed(1) + ' ' + gy(D.gainScored[n]).toFixed(1);
+    for (var m = TOTAL; m >= 0; m -= step) down += 'L' + gx(m).toFixed(1) + ' ' + gy(D.gainFifo[m]).toFixed(1);
+    return up + down + 'Z';
+  })();
+
+  /* ---------- case dots: fixed jitter ----------------------------- */
+  D.cases.forEach(function (c, i) { c.jit = ((i * 37) % 5) - 2; });
+
+  /* ---------- state ----------------------------------------------- */
+  var q = CAP;
+  var scrub = $('#scrub'), chartQ = $('#chartQueue'), chartG = $('#chartGain');
+
+  var QX0 = 64, QX1 = 962, HY0 = 34, HY1 = 182, DY = 236;
+  var sx = function (score) { return QX0 + (score / 100) * (QX1 - QX0); };
+
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  /* ---------- draw: the queue chart -------------------------------- */
+  function drawQueue() {
+    var cut = D.cutoffFor(q);
+    var C = { bar: css('--bar'), bar2: css('--bar-2'), gold: css('--gold'), crit: css('--crit'),
+              line: css('--line'), ink3: css('--ink-3'), ink2: css('--ink-2'), surf: css('--surface') };
+    var s = '';
+
+    // y gridlines on the histogram
+    var ticks = [0, 0.25, 0.5, 0.75, 1];
+    ticks.forEach(function (t) {
+      var y = HY1 - t * (HY1 - HY0);
+      s += '<line x1="' + QX0 + '" y1="' + y.toFixed(1) + '" x2="' + QX1 + '" y2="' + y.toFixed(1) +
+           '" stroke="' + C.line + '" stroke-width="1"/>';
+      s += '<text x="' + (QX0 - 9) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" ' +
+           'font-family="IBM Plex Mono, ui-monospace, monospace" fill="' + C.ink3 + '">' + fmt(t * binMax) + '</text>';
+    });
+    s += '<text x="' + QX0 + '" y="' + (HY0 - 12) + '" font-size="10.5" font-family="IBM Plex Sans, system-ui, sans-serif" ' +
+         'fill="' + C.ink3 + '" letter-spacing=".06em">ALERTS PER SCORE BAND</text>';
+
+    // the bars
+    var w = (QX1 - QX0) / BINS;
+    bins.forEach(function (bn, i) {
+      if (!bn.total) return;
+      var x = QX0 + i * w, bw = Math.max(1, w - 2);
+      var h = (bn.total / binMax) * (HY1 - HY0);
+      var rev = reviewedInBin(bn, q);
+      var hr = (rev / bn.total) * h;
+      s += '<rect x="' + x.toFixed(1) + '" y="' + (HY1 - h).toFixed(1) + '" width="' + bw.toFixed(1) +
+           '" height="' + h.toFixed(1) + '" fill="' + C.bar2 + '" rx="1.5"/>';
+      if (rev) s += '<rect x="' + x.toFixed(1) + '" y="' + (HY1 - hr).toFixed(1) + '" width="' + bw.toFixed(1) +
+           '" height="' + hr.toFixed(1) + '" fill="' + C.bar + '" rx="1.5"/>';
+    });
+
+    // baseline + x axis
+    s += '<line x1="' + QX0 + '" y1="' + HY1 + '" x2="' + QX1 + '" y2="' + HY1 + '" stroke="' + C.ink3 + '" stroke-width="1"/>';
+    for (var t2 = 0; t2 <= 100; t2 += 10) {
+      s += '<text x="' + sx(t2).toFixed(1) + '" y="' + (HY1 + 15) + '" text-anchor="middle" font-size="10" ' +
+           'font-family="IBM Plex Mono, ui-monospace, monospace" fill="' + C.ink3 + '">' + t2 + '</text>';
+    }
+    s += '<text x="' + ((QX0 + QX1) / 2) + '" y="' + (HY1 + 30) + '" text-anchor="middle" font-size="10.5" ' +
+         'fill="' + C.ink3 + '" letter-spacing=".06em">RISK SCORE</text>';
+
+    // the case strip
+    s += '<text x="' + QX0 + '" y="' + (DY - 22) + '" font-size="10.5" fill="' + C.ink3 +
+         '" letter-spacing=".06em">THE 31 GENUINE CASES</text>';
+    s += '<line x1="' + QX0 + '" y1="' + (DY + 26) + '" x2="' + QX1 + '" y2="' + (DY + 26) +
+         '" stroke="' + C.line + '" stroke-width="1"/>';
+    D.cases.forEach(function (c) {
+      var reached = c.rank <= q;
+      var cx = sx(c.score), cy = DY + c.jit * 7;
+      if (reached) {
+        s += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="6" fill="' + C.gold +
+             '" stroke="' + C.surf + '" stroke-width="2" data-case="' + c.id + '"/>';
+      } else {
+        s += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="5.5" fill="none" stroke="' + C.crit +
+             '" stroke-width="2" data-case="' + c.id + '"/>';
+      }
+    });
+
+    // the cut-off
+    var cxr = sx(cut);
+    s += '<line x1="' + cxr.toFixed(1) + '" y1="' + (HY0 - 22) + '" x2="' + cxr.toFixed(1) + '" y2="' + (DY + 26) +
+         '" stroke="' + C.gold + '" stroke-width="2" stroke-dasharray="5 4"/>';
+    s += '<rect x="' + (cxr - 44).toFixed(1) + '" y="' + (HY0 - 38) + '" width="88" height="19" rx="5" fill="' + C.gold + '"/>';
+    s += '<text x="' + cxr.toFixed(1) + '" y="' + (HY0 - 24.5) + '" text-anchor="middle" font-size="11" font-weight="600" ' +
+         'font-family="IBM Plex Mono, ui-monospace, monospace" fill="#15181C">cut-off ' + cut + '</text>';
+    s += '<text x="' + (cxr - 8).toFixed(1) + '" y="' + (DY + 48) + '" text-anchor="end" font-size="10.5" fill="' + C.ink2 + '">never opened</text>';
+    s += '<text x="' + (cxr + 8).toFixed(1) + '" y="' + (DY + 48) + '" font-size="10.5" fill="' + C.ink2 + '">reviewed</text>';
+
+    chartQ.innerHTML = s;
+  }
+
+  /* ---------- draw: the gain chart --------------------------------- */
+  function drawGain() {
+    var C = { gold: css('--gold'), blue: css('--blue'), line: css('--line'), ink3: css('--ink-3'),
+              ink2: css('--ink-2'), ink: css('--ink'), surf: css('--surface'), goldSoft: css('--gold-soft') };
+    var s = '';
+
+    [0, 8, 16, 24, 31].forEach(function (c) {
+      var y = gy(c);
+      s += '<line x1="' + GX0 + '" y1="' + y.toFixed(1) + '" x2="' + GX1 + '" y2="' + y.toFixed(1) +
+           '" stroke="' + C.line + '" stroke-width="1"/>';
+      s += '<text x="' + (GX0 - 9) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" ' +
+           'font-family="IBM Plex Mono, ui-monospace, monospace" fill="' + C.ink3 + '">' + c + '</text>';
+    });
+    s += '<text x="' + GX0 + '" y="' + (GY0 - 14) + '" font-size="10.5" fill="' + C.ink3 +
+         '" letter-spacing=".06em">CASES FOUND, OF 31</text>';
+
+    // area between the curves
+    s += '<path d="' + areaBetween + '" fill="' + C.gold + '" opacity=".13"/>';
+
+    // capacity marker
+    var capx = gx(CAP);
+    s += '<line x1="' + capx.toFixed(1) + '" y1="' + GY0 + '" x2="' + capx.toFixed(1) + '" y2="' + GY1 +
+         '" stroke="' + C.ink3 + '" stroke-width="1" stroke-dasharray="3 4"/>';
+    s += '<text x="' + (capx + 6).toFixed(1) + '" y="' + (GY1 - 7) + '" font-size="10.5" fill="' + C.ink3 + '">team capacity, 2,700</text>';
+
+    s += '<path d="' + pFifo + '" fill="none" stroke="' + C.blue + '" stroke-width="2" stroke-linejoin="round"/>';
+    s += '<path d="' + pScored + '" fill="none" stroke="' + C.gold + '" stroke-width="2" stroke-linejoin="round"/>';
+
+    // x axis
+    s += '<line x1="' + GX0 + '" y1="' + GY1 + '" x2="' + GX1 + '" y2="' + GY1 + '" stroke="' + C.ink3 + '" stroke-width="1"/>';
+    [0, 2000, 4000, 6000, 8000, 9840].forEach(function (n) {
+      s += '<text x="' + gx(n).toFixed(1) + '" y="' + (GY1 + 15) + '" text-anchor="middle" font-size="10" ' +
+           'font-family="IBM Plex Mono, ui-monospace, monospace" fill="' + C.ink3 + '">' + fmt(n) + '</text>';
+    });
+    s += '<text x="' + ((GX0 + GX1) / 2) + '" y="' + (GY1 + 32) + '" text-anchor="middle" font-size="10.5" ' +
+         'fill="' + C.ink3 + '" letter-spacing=".06em">ALERTS REVIEWED</text>';
+
+    // the live readout
+    var cs = D.gainScored[q], cf = D.gainFifo[q], x = gx(q);
+    s += '<line x1="' + x.toFixed(1) + '" y1="' + GY0 + '" x2="' + x.toFixed(1) + '" y2="' + GY1 +
+         '" stroke="' + C.ink2 + '" stroke-width="1.5"/>';
+    s += '<circle cx="' + x.toFixed(1) + '" cy="' + gy(cf).toFixed(1) + '" r="5.5" fill="' + C.blue +
+         '" stroke="' + C.surf + '" stroke-width="2"/>';
+    s += '<circle cx="' + x.toFixed(1) + '" cy="' + gy(cs).toFixed(1) + '" r="5.5" fill="' + C.gold +
+         '" stroke="' + C.surf + '" stroke-width="2"/>';
+
+    var lx = x > (GX0 + GX1) / 2 ? x - 12 : x + 12;
+    var anc = x > (GX0 + GX1) / 2 ? 'end' : 'start';
+    s += '<text x="' + lx.toFixed(1) + '" y="' + (gy(cs) - 10).toFixed(1) + '" text-anchor="' + anc +
+         '" font-size="12.5" font-weight="600" font-family="IBM Plex Mono, ui-monospace, monospace" fill="' + C.ink + '">' + cs + ' scored</text>';
+    s += '<text x="' + lx.toFixed(1) + '" y="' + (gy(cf) + 19).toFixed(1) + '" text-anchor="' + anc +
+         '" font-size="12.5" font-weight="600" font-family="IBM Plex Mono, ui-monospace, monospace" fill="' + C.ink + '">' + cf + ' in arrival order</text>';
+
+    chartG.innerHTML = s;
+  }
+
+  /* ---------- draw: everything live -------------------------------- */
+  function draw() {
+    var cs = D.gainScored[q], cf = D.gainFifo[q], cut = D.cutoffFor(q);
+
+    $('#qAlerts').textContent = fmt(q);
+    $('#qHours').textContent = fmt(q * M.hoursPerAlert);
+    $('#qCut').textContent = q === 0 ? 'nothing reviewed' : (q >= TOTAL ? 'every alert reviewed' : 'cut-off score ' + cut);
+    $('#scrubVal').textContent = fmt(q);
+    $('#nScored').innerHTML = cs + '<small>/31</small>';
+    $('#nFifo').innerHTML = cf + '<small>/31</small>';
+    $('#nGap').textContent = (cs - cf >= 0 ? '+' : '') + (cs - cf);
+    $('#labScored').textContent = cs;
+    $('#labFifo').textContent = cf;
+    $('#segScored').style.width = (100 * cs / CASES) + '%';
+    $('#segFifo').style.width = (100 * cf / CASES) + '%';
+
+    var note;
+    if (q === 0) note = 'Nothing is reviewed. Every one of the <b>31</b> cases stays in the queue.';
+    else if (q < CAP) note = 'Below capacity — <b>' + fmt(CAP - q) + '</b> analyst-alerts of the month go unused, and <b>' +
+      fmt(TOTAL - q) + '</b> alerts are never opened.';
+    else if (q === CAP) note = 'At capacity. The remaining <b>' + fmt(TOTAL - q) + '</b> alerts are never opened.';
+    else if (q < TOTAL) note = 'Above capacity — this needs <b>' + fmt((q - CAP) * M.hoursPerAlert) +
+      '</b> hours beyond the team\'s month, about <b>' + (((q - CAP) / (CAP / M.analysts)).toFixed(1)) + '</b> more analysts.';
+    else note = 'Every alert reviewed. That is <b>' + fmt(TOTAL * M.hoursPerAlert) + '</b> hours, or <b>' +
+      Math.round(TOTAL / (CAP / M.analysts)) + '</b> analysts instead of nine.';
+    $('#capnote').innerHTML = note;
+
+    if (!$('#panel-queue').hidden) { drawQueue(); drawGain(); }
+    renderMiss();
+  }
+
+  /* ---------- the misses table ------------------------------------- */
+  function renderMiss() {
+    var tb = $('#missTable tbody'), rows = '';
+    var missed = D.cases.filter(function (c) { return c.rank > CAP; })
+                        .sort(function (a, b) { return b.value - a.value; });
+    missed.forEach(function (c) {
+      var reached = c.rank <= q;
+      rows += '<tr><td class="code">' + c.id + '</td><td>' + c.scenario + ' · ' + scenName(c.scenario) +
+        '</td><td class="n">' + c.score + '</td><td class="n">' + fmt(c.rank) + '</td><td class="n">' + eur(c.value) +
+        '</td><td class="n" style="color:' + (reached ? 'var(--good)' : 'var(--crit)') + '">' +
+        (reached ? 'reached at ' + fmt(q) : fmt(c.rank - CAP) + ' places short') + '</td></tr>';
+    });
+    tb.innerHTML = rows;
+  }
+  function scenName(code) {
+    var s = D.scenarios.filter(function (x) { return x.code === code; })[0];
+    return s ? s.name : code;
+  }
+
+  /* ---------- static tables ---------------------------------------- */
+  (function () {
+    // scenarios, by hit rate
+    var rows = '', desc = '';
+    var maxA = D.scenarios.reduce(function (m, s) { return Math.max(m, s.alerts); }, 0);
+    D.scenarios.slice().sort(function (a, b) { return (b.cases / b.alerts) - (a.cases / a.alerts); })
+      .forEach(function (s) {
+        var rate = 100 * s.cases / s.alerts;
+        rows += '<tr><td class="code">' + s.code + '</td><td>' + s.name + '</td><td class="n">' + fmt(s.alerts) +
+          '</td><td><div class="mini"><i style="width:' + (100 * s.alerts / maxA).toFixed(1) + '%"></i></div></td>' +
+          '<td class="n">' + s.cases + '</td><td class="n"><span class="rate">' + rate.toFixed(2) + '%</span></td>' +
+          '<td class="n">' + (s.cases ? fmt(s.alerts / s.cases) : '—') + '</td></tr>';
+        desc += '<tr><td class="code" style="white-space:nowrap">' + s.code + '</td><td>' + s.desc + '</td></tr>';
+      });
+    rows += '<tr class="tot"><td></td><td>All scenarios</td><td class="n">' + fmt(TOTAL) + '</td><td></td><td class="n">' +
+      CASES + '</td><td class="n">' + (100 * CASES / TOTAL).toFixed(2) + '%</td><td class="n">' + fmt(TOTAL / CASES) + '</td></tr>';
+    $('#scenTable tbody').innerHTML = rows;
+    $('#scenDesc tbody').innerHTML = desc;
+
+    // features
+    var f = '';
+    D.features.forEach(function (ft) {
+      f += '<tr><td>' + ft.label + '</td><td class="n">' + ft.weight.toFixed(2) + '</td>' +
+        '<td><div class="mini g" style="max-width:120px"><i style="width:' + (ft.weight * 500).toFixed(0) + '%"></i></div></td>' +
+        '<td class="desc">' + ft.note + '</td></tr>';
+    });
+    f += '<tr class="tot"><td>Total</td><td class="n">1.00</td><td></td><td></td></tr>';
+    $('#featTable tbody').innerHTML = f;
+
+    // the score bands table
+    var bt = '', step = 5;
+    for (var lo = 0; lo < 100; lo += step) {
+      var tot = 0, cs = 0;
+      bins.forEach(function (bn) { if (bn.lo >= lo && bn.hi <= lo + step) { tot += bn.total; cs += bn.cases; } });
+      if (!tot) continue;
+      bt += '<tr><td class="code">' + lo + '–' + (lo + step) + '</td><td class="n">' + fmt(tot) + '</td><td class="n">' +
+        (100 * tot / TOTAL).toFixed(1) + '%</td><td class="n">' + cs + '</td><td class="n">' +
+        (tot ? (100 * cs / tot).toFixed(2) + '%' : '—') + '</td></tr>';
+    }
+    $('#binTable tbody').innerHTML = bt;
+
+    // the gain table
+    var gt = '';
+    [500, 1000, 2000, 2700, 4000, 6000, 8000, 9840].forEach(function (n) {
+      var a = D.gainScored[n], b = D.gainFifo[n];
+      gt += '<tr><td class="n" style="text-align:left">' + fmt(n) + (n === CAP ? ' · capacity' : '') + '</td><td class="n">' +
+        (100 * n / TOTAL).toFixed(0) + '%</td><td class="n">' + a + '</td><td class="n">' + b + '</td><td class="n">+' + (a - b) + '</td></tr>';
+    });
+    $('#gainTable tbody').innerHTML = gt;
+  })();
+
+  /* ---------- interaction ------------------------------------------ */
+  function setQ(v) {
+    q = Math.max(0, Math.min(TOTAL, Math.round(v)));
+    scrub.value = q;
+    draw();
+  }
+  scrub.addEventListener('input', function () { stop(); setQ(+scrub.value); });
+
+  // drag on the gain chart sets the queue directly
+  function pointerQ(e) {
+    var r = chartG.getBoundingClientRect();
+    var vx = ((e.clientX - r.left) / r.width) * 1000;
+    setQ(((vx - GX0) / (GX1 - GX0)) * TOTAL);
+  }
+  var dragging = false;
+  chartG.addEventListener('pointerdown', function (e) { stop(); dragging = true; chartG.setPointerCapture(e.pointerId); pointerQ(e); });
+  chartG.addEventListener('pointermove', function (e) { if (dragging) pointerQ(e); });
+  chartG.addEventListener('pointerup', function () { dragging = false; });
+  chartG.style.cursor = 'ew-resize';
+  chartG.style.touchAction = 'none';
+
+  // tooltips on the case dots
+  var tip = document.createElement('div');
+  tip.className = 'tip'; tip.hidden = true; document.body.appendChild(tip);
+  chartQ.addEventListener('pointermove', function (e) {
+    var id = e.target && e.target.getAttribute && e.target.getAttribute('data-case');
+    if (!id) { tip.hidden = true; return; }
+    var c = D.cases.filter(function (x) { return x.id === id; })[0];
+    if (!c) { tip.hidden = true; return; }
+    var reached = c.rank <= q;
+    tip.innerHTML = '<b>' + c.id + '</b> · ' + c.scenario + '<br>' + scenName(c.scenario) +
+      '<br><span class="r">score</span> <b>' + c.score + '</b> &nbsp; <span class="r">rank</span> <b>' + fmt(c.rank) + '</b>' +
+      '<br><span class="r">value</span> <b>' + eur(c.value) + '</b>' +
+      '<br>' + (reached ? '✓ reached in this queue' : '✕ never opened');
+    tip.hidden = false;
+    tip.style.left = Math.min(window.innerWidth - 260, e.clientX + 14) + 'px';
+    tip.style.top = Math.max(8, e.clientY - 20) + 'px';
+  });
+  chartQ.addEventListener('pointerleave', function () { tip.hidden = true; });
+
+  /* ---------- run the full take ------------------------------------ */
+  var raf = null, runBtn = $('#runBtn');
+  function stop() { if (raf) { cancelAnimationFrame(raf); raf = null; runBtn.textContent = '▶ Run the full take'; } }
+  runBtn.addEventListener('click', function () {
+    if (raf) { stop(); return; }
+    runBtn.textContent = '■ Stop';
+    var t0 = performance.now(), HOLD = 2200, SWEEP = 9000;
+    setQ(0);
+    (function frame(t) {
+      var e = (t || performance.now()) - t0;
+      if (e < HOLD) { /* hold at zero */ }
+      else if (e < HOLD + SWEEP) {
+        var p = (e - HOLD) / SWEEP;
+        setQ(Math.pow(p, 0.72) * TOTAL);
+      } else if (e < HOLD * 2 + SWEEP) { setQ(TOTAL); }
+      else { setQ(CAP); stop(); return; }
+      raf = requestAnimationFrame(frame);
+    })(t0);
+  });
+
+  window.addEventListener('resize', function () { if (!$('#panel-queue').hidden) { drawQueue(); drawGain(); } });
+  draw();
+})();
+</script>
+</body>
+</html>
